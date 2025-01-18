@@ -48,3 +48,37 @@ class OverlapChunker:
             if end == total:
                 break
             pos += self.step_samples
+
+    def iter_stream(self, buffer: np.ndarray, finalize: bool = False):
+        """
+        Process a streaming buffer, returning ready chunks and the remaining tail.
+
+        Args:
+            buffer: accumulated audio buffer
+            finalize: if True, flush the remaining buffer as a final chunk
+
+        Returns:
+            (chunks, remaining): chunks ready to process, audio tail for next call
+        """
+        from typing import List, Tuple
+        chunks = []
+        while len(buffer) >= self.chunk_samples:
+            chunk_audio = buffer[:self.chunk_samples]
+            chunks.append(AudioChunk(
+                audio=chunk_audio,
+                start_time=0.0,  # caller is responsible for tracking absolute time
+                end_time=self.chunk_sec,
+                sample_rate=self.sample_rate,
+            ))
+            buffer = buffer[self.step_samples:]
+
+        if finalize and len(buffer) > 0:
+            chunks.append(AudioChunk(
+                audio=buffer,
+                start_time=0.0,
+                end_time=len(buffer) / self.sample_rate,
+                sample_rate=self.sample_rate,
+            ))
+            buffer = np.array([], dtype=np.float32)
+
+        return chunks, buffer
