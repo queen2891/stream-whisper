@@ -1,43 +1,83 @@
-"""Voice Activity Detection - initial attempt using webrtcvad."""
 import numpy as np
+import torch
+from typing import List, Tuple
 import logging
 
 logger = logging.getLogger(__name__)
 
-# TODO: webrtcvad works okay but has issues with short clips and non-16kHz input
-# switching to silero-vad might be better
+# Switched from webrtcvad to silero-vad — much better accuracy on short clips
+# and handles edge cases (noise, music) more robustly
 
 
-class WebRTCVAD:
-    """VAD using webrtcvad library."""
+class SileroVAD:
+    """
+    Voice Activity Detection using Silero VAD.
 
-    def __init__(self, aggressiveness: int = 2, sample_rate: int = 16000):
-        import webrtcvad
-        self.vad = webrtcvad.Vad(aggressiveness)
+    Wrapper around the official silero-vad model for detecting speech
+    in audio chunks. Lazy-loads the model on first use.
+    """
+
+    def __init__(
+        self,
+        threshold: float = 0.5,
+        min_speech_duration_ms: int = 250,
+        min_silence_duration_ms: int = 300,
+        sample_rate: int = 16000,
+        device: str = "cpu",
+    ):
+        self.threshold = threshold
+        self.min_speech_ms = min_speech_duration_ms
+        self.min_silence_ms = min_silence_duration_ms
         self.sample_rate = sample_rate
-        self.frame_duration_ms = 30  # 10, 20, or 30 ms
+        self.device = device
+        self._model = None
+        self._utils = None
 
-    def _to_frames(self, audio: np.ndarray):
-        """Split audio into 30ms frames for webrtcvad."""
-        n = int(self.sample_rate * self.frame_duration_ms / 1000) * 2  # int16 bytes
-        raw = (np.clip(audio, -1.0, 1.0) * 32767).astype(np.int16).tobytes()
-        for i in range(0, len(raw), n):
-            frame = raw[i:i + n]
-            if len(frame) == n:
-                yield frame
+    def _load_model(self):
+        if self._model is not None:
+            return
+        logger.info("Loading Silero VAD model...")
+        model, utils = torch.hub.load(
+            repo_or_dir="snakers4/silero-vad",
+            model="silero_vad",
+            force_reload=False,
+            onnx=False,
+        )
+        self._model = model.to(self.device)
+        self._utils = utils
+        logger.info("Silero VAD loaded.")
 
     def is_speech(self, audio: np.ndarray) -> bool:
-        """Return True if majority of frames contain speech."""
-        frames = list(self._to_frames(audio))
-        if not frames:
-            return False
-        speech_count = sum(
-            1 for f in frames if self.vad.is_speech(f, self.sample_rate)
-        )
-        return speech_count / len(frames) > 0.3
+        """Return True if audio chunk likely contains speech."""
+        self._load_model()
+        tensor = torch.from_numpy(audio).float()
+        if tensor.ndim == 1:
+            tensor = tensor.unsqueeze(0)
+        tensor = tensor.to(self.device)
+        with torch.no_grad():
+            prob = self._model(tensor, self.sample_rate).item()
+        return prob >= self.threshold
 
-    def filter_silence(self, audio: np.ndarray):
-        has_speech = self.is_speech(audio)
-        if not has_speech:
+    def get_speech_timestamps(self, audio: np.ndarray) -> List[dict]:
+        """Returns list of speech timestamp dicts with 'start'/'end' in samples."""
+        self._load_model()
+        get_speech_ts = self._utils[0]
+        tensor = torch.from_numpy(audio).float().to(self.device)
+        timestamps = get_speech_ts(
+            tensor,
+            self._model,
+            threshold=self.threshold,
+            min_speech_duration_ms=self.min_speech_ms,
+            min_silence_duration_ms=self.min_silence_ms,
+            sampling_rate=self.sample_rate,
+        )
+        return timestamps
+
+    def filter_silence(self, audio: np.ndarray) -> Tuple[np.ndarray, bool]:
+        """
+        Filter silence. Returns (audio, has_speech).
+        Returns empty array if no speech detected.
+        """
+        if not self.is_speech(audio):
             return np.array([], dtype=np.float32), False
         return audio, True
