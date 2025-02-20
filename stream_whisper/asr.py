@@ -1,10 +1,18 @@
 import numpy as np
 import time
 from dataclasses import dataclass, field
-from typing import List, Optional
+from typing import List, Optional, Iterator
 import logging
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass
+class WordTimestamp:
+    word: str
+    start: float
+    end: float
+    probability: float
 
 
 @dataclass
@@ -13,6 +21,7 @@ class TranscriptionResult:
     language: str
     start_time: float
     end_time: float
+    words: List[WordTimestamp] = field(default_factory=list)
     no_speech_prob: float = 0.0
 
 
@@ -26,6 +35,7 @@ class WhisperASR:
         compute_type: str = "float32",
         language: Optional[str] = None,
         task: str = "transcribe",
+        word_timestamps: bool = True,
         no_speech_threshold: float = 0.6,
         beam_size: int = 5,
     ):
@@ -34,6 +44,7 @@ class WhisperASR:
         self.compute_type = compute_type
         self.language = language
         self.task = task
+        self.word_timestamps = word_timestamps
         self.no_speech_threshold = no_speech_threshold
         self.beam_size = beam_size
         self._model = None
@@ -65,18 +76,28 @@ class WhisperASR:
             language=self.language,
             task=self.task,
             beam_size=self.beam_size,
-            word_timestamps=False,
+            word_timestamps=self.word_timestamps,
             no_speech_threshold=self.no_speech_threshold,
             vad_filter=False,
         )
 
         full_text = []
+        all_words = []
         seg_end = 0.0
+
         for seg in segments:
             if seg.no_speech_prob > self.no_speech_threshold:
                 continue
             full_text.append(seg.text.strip())
             seg_end = seg.end
+            if self.word_timestamps and seg.words:
+                for w in seg.words:
+                    all_words.append(WordTimestamp(
+                        word=w.word,
+                        start=w.start + chunk_start_time,
+                        end=w.end + chunk_start_time,
+                        probability=w.probability,
+                    ))
 
         if not full_text:
             return None
@@ -86,4 +107,20 @@ class WhisperASR:
             language=info.language if self.language is None else self.language,
             start_time=chunk_start_time,
             end_time=chunk_start_time + seg_end,
+            words=all_words,
         )
+
+    def transcribe_stream(
+        self,
+        audio_iter: Iterator[np.ndarray],
+        start_times: Optional[Iterator[float]] = None,
+    ) -> Iterator[TranscriptionResult]:
+        """Transcribe a stream of audio chunks, yielding results as they arrive."""
+        if start_times is None:
+            import itertools
+            start_times = itertools.repeat(0.0)
+
+        for audio, t in zip(audio_iter, start_times):
+            result = self.transcribe(audio, chunk_start_time=t)
+            if result is not None:
+                yield result
