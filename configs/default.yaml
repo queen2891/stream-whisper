@@ -1,0 +1,23 @@
+server:
+  host: "0.0.0.0"
+  port: 8765
+
+model:
+  size: "base"
+  device: "cpu"
+  compute_type: "float32"
+  language: null      # null = auto-detect
+  task: "transcribe"  # or "translate"
+  word_timestamps: true
+  no_speech_threshold: 0.6
+  beam_size: 5
+
+chunker:
+  chunk_sec: 5.0
+  overlap_sec: 1.0
+
+vad:
+  enabled: true
+  threshold: 0.5
+  min_speech_duration_ms: 250
+  min_silence_duration_ms: 300
