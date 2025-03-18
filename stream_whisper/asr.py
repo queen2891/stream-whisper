@@ -124,3 +124,17 @@ class WhisperASR:
             result = self.transcribe(audio, chunk_start_time=t)
             if result is not None:
                 yield result
+
+    def detect_language(self, audio: np.ndarray) -> str:
+        """
+        Run language detection on a short audio clip (first 30s recommended).
+        Returns ISO-639-1 language code (e.g. 'en', 'zh', 'ja').
+        """
+        self._load_model()
+        if len(audio) == 0:
+            return "en"
+        # faster-whisper exposes language probs via detect_language
+        _, probs = self._model.detect_language(audio)
+        detected = max(probs, key=probs.get)
+        logger.debug(f"Language detection: {detected} (top-5: {sorted(probs.items(), key=lambda x: -x[1])[:5]})")
+        return detected
