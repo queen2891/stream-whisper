@@ -1,10 +1,11 @@
-faster-whisper>=0.10.0
-torch>=2.0.0
-torchaudio>=2.0.0
+faster-whisper>=1.0.0,<2.0
+torch>=2.1.0,<3.0
+torchaudio>=2.1.0,<3.0
 silero-vad>=4.0.0
-websockets>=11.0
+websockets>=12.0
 pydantic>=2.0
 PyYAML>=6.0
-numpy>=1.24
+numpy>=1.24,<2.0
 soundfile>=0.12
 click>=8.0
+pytest>=7.0  # for testing
