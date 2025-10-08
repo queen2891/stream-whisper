@@ -3,11 +3,11 @@ server:
   port: 8765
 
 model:
-  size: "base"
-  device: "cpu"
-  compute_type: "float32"
+  size: "base"        # tiny, base, small, medium, large-v3
+  device: "cpu"       # cpu or cuda (cuda needs CUDA toolkit)
+  compute_type: "float32"  # float16 if using cuda for ~2x speedup
   language: null      # null = auto-detect
-  task: "transcribe"  # or "translate"
+  task: "transcribe"  # or "translate" → output English
   word_timestamps: true
   no_speech_threshold: 0.6
   beam_size: 5
