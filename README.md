@@ -6,7 +6,7 @@
 
 Real-time streaming speech recognition built on top of [faster-whisper](https://github.com/guillaumekl/faster-whisper). Uses Silero VAD for silence filtering and an overlap-based chunker to handle context across chunk boundaries.
 
-I built this because most Whisper wrappers either batch the whole file or give you choppy output with no context carry-over. This tries to fix that.
+I built this because most Whisper wrappers either batch the entire file or give you choppy output with no context carry-over. This tries to fix that.
 
 ## Features
 
